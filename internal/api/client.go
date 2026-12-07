@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -308,6 +309,20 @@ func (c *Client) do(
 	}
 
 	isWrite := retryMode == RetryModeWrite || retryMode == RetryModeUpload
+	// Once a write may have reached the server, only a success is conclusive: a
+	// refusal of the retry says nothing about the first attempt.
+	maybeApplied := false
+	failure := func(err error) error {
+		if isWrite && maybeApplied {
+			return &OutcomeUnknownError{RequestID: clientRequestID, Cause: err}
+		}
+		var ae *APIError
+		var ne *NetworkError
+		if errors.As(err, &ae) || errors.As(err, &ne) {
+			return err
+		}
+		return &NetworkError{Cause: err}
+	}
 	statusAttempt := 0
 	for {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, fullURL, bytes.NewReader(body))
@@ -341,43 +356,30 @@ func (c *Client) do(
 
 		resp, err := c.HTTP.Do(req)
 		if err != nil {
-			if errors.Is(ctx.Err(), context.Canceled) {
-				if isWrite {
-					return nil, clientRequestID, &OutcomeUnknownError{RequestID: clientRequestID, Cause: err}
-				}
-				return nil, "", &NetworkError{Cause: err}
-			}
-			if netRetriesLeft > 0 {
+			maybeApplied = maybeApplied || !neverSent(err)
+			if netRetriesLeft > 0 && !errors.Is(ctx.Err(), context.Canceled) {
 				netRetriesLeft--
-				if sleepErr := c.sleep(ctx, 250*time.Millisecond); sleepErr != nil {
-					if isWrite {
-						return nil, clientRequestID, &OutcomeUnknownError{RequestID: clientRequestID, Cause: err}
-					}
-					return nil, "", &NetworkError{Cause: err}
+				if c.sleep(ctx, 250*time.Millisecond) == nil {
+					continue
 				}
-				continue
 			}
-			if isWrite {
-				return nil, clientRequestID, &OutcomeUnknownError{RequestID: clientRequestID, Cause: err}
-			}
-			return nil, "", &NetworkError{Cause: err}
+			return nil, clientRequestID, failure(err)
 		}
 
 		rawResp, readErr := readLimited(resp.Body, MaxResponseBytes)
 		_ = resp.Body.Close()
 		if readErr != nil {
 			// Body read error on an active HTTP response behaves like a transport error unless it's size overflow.
-			if errors.Is(readErr, errResponseTooLarge) {
+			maybeApplied = true
+			tooLarge := errors.Is(readErr, errResponseTooLarge)
+			if tooLarge && !isWrite {
 				return nil, "", readErr
 			}
-			if netRetriesLeft > 0 {
+			if netRetriesLeft > 0 && !tooLarge {
 				netRetriesLeft--
 				continue
 			}
-			if isWrite {
-				return nil, clientRequestID, &OutcomeUnknownError{RequestID: clientRequestID, Cause: readErr}
-			}
-			return nil, "", &NetworkError{Cause: readErr}
+			return nil, clientRequestID, failure(readErr)
 		}
 
 		if (resp.StatusCode == http.StatusTooManyRequests || (resp.StatusCode >= 500 && resp.StatusCode <= 599)) && statusRetriesLeft > 0 {
@@ -391,25 +393,22 @@ func (c *Client) do(
 
 		var env Envelope
 		if err := json.Unmarshal(rawResp, &env); err != nil {
-			// A bare 5xx comes from a proxy: the write may have gone through.
-			if isWrite && resp.StatusCode >= 500 {
-				return nil, clientRequestID, &OutcomeUnknownError{
-					RequestID: clientRequestID,
-					Cause:     fmt.Errorf("服务返回非预期响应 (HTTP %d)", resp.StatusCode),
-				}
-			}
-			if resp.StatusCode >= 500 || resp.StatusCode == 0 {
-				return nil, "", &NetworkError{
+			// A bare 5xx or an unreadable success comes from a proxy: the write may have gone through.
+			maybeApplied = maybeApplied || resp.StatusCode >= 500 || resp.StatusCode < 300
+			if isWrite || resp.StatusCode >= 500 {
+				return nil, clientRequestID, failure(&NetworkError{
 					StatusCode: resp.StatusCode,
 					Cause:      fmt.Errorf("服务返回非预期响应 (HTTP %d)", resp.StatusCode),
-				}
+				})
 			}
 			return nil, "", fmt.Errorf("解析服务端响应失败 (HTTP %d): %w", resp.StatusCode, err)
 		}
 
-		respReqID := env.RequestID
+		// The caller's own id is the one a write can be retried with; the server's
+		// only traces this HTTP request.
+		respReqID := clientRequestID
 		if respReqID == "" {
-			respReqID = clientRequestID
+			respReqID = env.RequestID
 		}
 
 		if !env.OK || resp.StatusCode >= 400 {
@@ -426,16 +425,23 @@ func (c *Client) do(
 				code = "unavailable"
 				msg = "服务暂时不可用"
 			}
-			return nil, respReqID, &APIError{
+			maybeApplied = maybeApplied || resp.StatusCode == http.StatusInternalServerError
+			return nil, respReqID, failure(&APIError{
 				StatusCode: resp.StatusCode,
 				Code:       code,
 				Message:    msg,
 				RequestID:  respReqID,
-			}
+			})
 		}
 
 		return env.Data, respReqID, nil
 	}
+}
+
+// neverSent reports a failure to connect, before any byte of the request left.
+func neverSent(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "dial"
 }
 
 var errResponseTooLarge = fmt.Errorf("服务端响应超过上限 (%d MiB)", MaxResponseBytes>>20)

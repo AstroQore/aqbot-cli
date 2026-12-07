@@ -278,7 +278,7 @@ func (a *App) persistCompletedLogin(
 	// Load old profile so we can clean up stale catalog cache after replacement.
 	oldProfile, _ := a.Store.LoadProfile(opts.Profile)
 
-	if err := a.Store.SaveKey(opts.Profile, host, priv); err != nil {
+	if err := a.Store.SaveKey(opts.Profile, keySlot(host, data.DeviceID), priv); err != nil {
 		return a.emitError(opts.Format, ExitRejected, "store_error", err.Error(), reqID, nil, "")
 	}
 
@@ -296,6 +296,9 @@ func (a *App) persistCompletedLogin(
 	}
 
 	if oldProfile != nil && oldProfile.DeviceID != "" && oldProfile.DeviceID != data.DeviceID {
+		if _, oldHost, err := auth.NormalizeBaseURL(oldProfile.URL); err == nil {
+			_ = a.Store.DeleteKey(opts.Profile, keySlot(oldHost, oldProfile.DeviceID))
+		}
 		a.Store.DeleteCatalogCache(opts.Profile, oldProfile.DeviceID)
 	}
 
@@ -369,7 +372,7 @@ func (a *App) runLogout(ctx context.Context, opts GlobalOpts, args []string) int
 
 	reqID := ""
 	if !localOnly {
-		priv, kerr := a.Store.LoadKey(opts.Profile, host)
+		priv, kerr := a.Store.LoadKey(opts.Profile, keySlot(host, profile.DeviceID))
 		if kerr != nil {
 			return a.emitError(opts.Format, ExitRejected, "unauthenticated", "未找到本机设备密钥；如需仅清理本地状态请使用 --local", "", nil, "")
 		}
@@ -397,11 +400,11 @@ func (a *App) runLogout(ctx context.Context, opts GlobalOpts, args []string) int
 
 	// Delete local credentials & cache.
 	if _, profHost, err := auth.NormalizeBaseURL(profile.URL); err == nil {
-		_ = a.Store.DeleteKey(opts.Profile, profHost)
+		_ = a.Store.DeleteKey(opts.Profile, keySlot(profHost, profile.DeviceID))
 		_ = a.Store.DeletePendingLogin(opts.Profile, profHost)
 	}
 	if host != "" {
-		_ = a.Store.DeleteKey(opts.Profile, host)
+		_ = a.Store.DeleteKey(opts.Profile, keySlot(host, profile.DeviceID))
 		_ = a.Store.DeletePendingLogin(opts.Profile, host)
 	}
 	_ = a.Store.DeleteProfile(opts.Profile)

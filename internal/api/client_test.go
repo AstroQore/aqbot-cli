@@ -162,3 +162,43 @@ func TestWriteIdempotentNetworkRetryUsesSameRequestID(t *testing.T) {
 		t.Fatalf("expected retry to use a fresh X-AQ-Nonce")
 	}
 }
+
+func TestRefusedWriteRetryLeavesTheOutcomeUnknown(t *testing.T) {
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if attempts.Add(1) == 1 {
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				_ = conn.Close()
+			}
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"ok":false,"error":{"code":"forbidden","message":"no"},"request_id":"trace"}`))
+	}))
+	defer srv.Close()
+	c, err := NewClient(srv.URL, "0.1.0", 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Sleep = func(context.Context, time.Duration) error { return nil }
+	_, priv, _ := auth.GenerateKeyPair()
+	write := func() error {
+		_, _, err := c.ExecuteCommand(context.Background(), "dev-1", priv, "config.set", CommandRequest{RequestID: "mine"}, RetryModeWrite)
+		return err
+	}
+	var unknown *OutcomeUnknownError
+	if err := write(); !errors.As(err, &unknown) || unknown.RequestID != "mine" {
+		t.Fatalf("first attempt may have applied, got %v", err)
+	}
+	var refused *APIError
+	if err := write(); !errors.As(err, &refused) || refused.RequestID != "mine" {
+		t.Fatalf("a plain refusal is conclusive and keeps the caller's id, got %v", err)
+	}
+	srv.Close()
+	c.HTTP.CloseIdleConnections()
+	var offline *NetworkError
+	if err := write(); !errors.As(err, &offline) || errors.As(err, &unknown) {
+		t.Fatalf("an unreachable server never received the write, got %v", err)
+	}
+}

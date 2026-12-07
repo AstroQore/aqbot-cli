@@ -22,15 +22,16 @@ description: 使用 aqbot-cli 管理 AQ Bot 群配置、活动、成员、商店
 
 ## 3. 写操作：先预演，获授权后再 `--yes`
 
-- **写操作必须先取得用户明确授权**；标有 `irreversible: true` 的操作（如开奖、退款、覆盖积分）须向用户明确说明后果并二次确认。
+- **写操作只在用户明确要求时执行**。标有 `irreversible: true` 的操作（如开奖、退款、覆盖积分）不能撤回，用户没有点名要做的不要执行。
 - 写操作不带 `--yes` 时会自动发送 `dry_run=true` 输出预演结果并以退出码 `2` 结束；显式传 `--dry-run` 为成功的预演（退出码 `0`）。
-- 核对预演变更无误且用户批准后，再附加 `--yes` 执行。带 `operations` 的写操作默认轮询 `ops get` 至终态（可用 `--no-wait` 立即返回）。
+- 预演结果和用户要求一致时，加 `--yes` 执行；不一致时先告诉用户。带 `operations` 的写操作默认轮询 `ops get` 至终态（可用 `--no-wait` 立即返回）。
+- 创建活动先用 `aqbot-cli activity schema <类型>` 查字段，再用 `activity create` 提交文件。修改活动先用 `activity load` 取当前内容，改好后连同其中的 `expected_version` 用 `activity edit` 提交，只需保留要改的字段。
 - 图片上传 `aqbot-cli images upload <文件>` 为内置写命令，同样需要 `--yes`。
 
 ## 4. 幂等重试与结果未知处理
 
 - 每次写操作都会携带 `--request-id`（缺省自动生成 UUIDv4 并回显）。
-- 若遇网络中断或轮询超时返回退出码 `6`（`outcome_unknown`），**禁止换新 ID 重发**：必须用原 `--request-id` 重试原命令，或使用 `aqbot-cli ops get <operation_id>` 查询结果。
+- 若遇网络中断或轮询超时返回退出码 `6`（`outcome_unknown`），**禁止换新 ID 重发**：按 stderr 的提示用 `aqbot-cli ops get <operation_id>` 查询，或用原 `--request-id` 重试原命令。新建群 API key 除外：重试会生成另一把 key，先查 key 列表再决定。
 
 ## 5. 退出码
 

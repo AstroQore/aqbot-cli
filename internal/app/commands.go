@@ -40,7 +40,7 @@ func (a *App) loadActiveSession(opts GlobalOpts) (*activeSession, error) {
 	if err != nil {
 		return nil, &catalog.UsageError{Message: err.Error()}
 	}
-	priv, err := a.Store.LoadKey(opts.Profile, host)
+	priv, err := a.Store.LoadKey(opts.Profile, keySlot(host, profile.DeviceID))
 	if err != nil {
 		return nil, os.ErrNotExist
 	}
@@ -56,6 +56,10 @@ func (a *App) loadActiveSession(opts GlobalOpts) (*activeSession, error) {
 		Host:    host,
 	}, nil
 }
+
+// keySlot names a key by device too, so a login that fails half way cannot pair
+// the stored device with another device's key.
+func keySlot(host, deviceID string) string { return host + "#" + deviceID }
 
 const catalogTTL = 10 * time.Minute
 
@@ -414,10 +418,7 @@ func (a *App) runCatalogCommand(ctx context.Context, opts GlobalOpts, args []str
 			rID = reqID
 		}
 		if ec == ExitOutcomeUnknown {
-			a.printRetryHint(cmd.Name, effectiveGroupID, rID)
-			if createdOutFile != "" {
-				fmt.Fprintf(a.Stderr, "注意：由于提交结果未知，已保留本地密钥文件 %s，请先用原 --request-id 确认结果。\n", createdOutFile)
-			}
+			a.printOutcomeHint(effectiveGroupID, reqID, nil, createdOutFile)
 		} else if createdOutFile != "" {
 			_ = os.Remove(createdOutFile)
 		}
@@ -434,10 +435,7 @@ func (a *App) runCatalogCommand(ctx context.Context, opts GlobalOpts, args []str
 	finalOps, pollErr := a.pollOperations(reqCtx, sess, cat, effectiveGroupID, ops)
 	summaryData := map[string]any{"operations": finalOps}
 	if pollErr != nil {
-		a.printRetryHint(cmd.Name, effectiveGroupID, respReqID)
-		if createdOutFile != "" {
-			fmt.Fprintf(a.Stderr, "注意：轮询超时导致结果未知，已保留本地密钥文件 %s。\n", createdOutFile)
-		}
+		a.printOutcomeHint(effectiveGroupID, reqID, finalOps, createdOutFile)
 		return a.emitError(opts.Format, ExitOutcomeUnknown, "outcome_unknown",
 			fmt.Sprintf("等待操作终态超时或中断: %v", pollErr), respReqID, summaryData, "")
 	}
@@ -494,12 +492,25 @@ func (a *App) runCatalogCommand(ctx context.Context, opts GlobalOpts, args []str
 	return a.emitError(opts.Format, ExitRejected, firstErrCode, firstErrDetail, respReqID, summaryData, "")
 }
 
-func (a *App) printRetryHint(cmdName string, groupID *int64, reqID string) {
-	words := strings.ReplaceAll(cmdName, ".", " ")
+// printOutcomeHint says how to find out what happened without doing it twice.
+func (a *App) printOutcomeHint(groupID *int64, reqID string, ops []operationItem, keyFile string) {
+	group := ""
 	if groupID != nil {
-		fmt.Fprintf(a.Stderr, "写请求结果未知，请使用同一幂等 ID 重试：aqbot-cli %s --group %d --request-id %s --yes\n", words, *groupID, reqID)
-	} else {
-		fmt.Fprintf(a.Stderr, "写请求结果未知，请使用同一幂等 ID 重试：aqbot-cli %s --request-id %s --yes\n", words, reqID)
+		group = fmt.Sprintf(" --group %d", *groupID)
+	}
+	asked := false
+	for _, op := range ops {
+		if op.OperationID != "" && !isTerminalOpState(op.State) {
+			fmt.Fprintf(a.Stderr, "操作已提交但尚未确认结果，请查询：aqbot-cli ops get %s%s\n", op.OperationID, group)
+			asked = true
+		}
+	}
+	switch {
+	case keyFile != "":
+		// A retry would generate a different key.
+		fmt.Fprintf(a.Stderr, "已保留密钥文件 %s；请先查看 API Key 列表，确认它是否已生效。\n", keyFile)
+	case !asked:
+		fmt.Fprintf(a.Stderr, "写请求结果未知；在原命令后加上 --request-id %s 重试，不会重复执行。\n", reqID)
 	}
 }
 
