@@ -596,23 +596,36 @@ func (a *App) pollOperations(
 		maxInterval = 3 * time.Second
 	}
 
-	for {
+	// A replayed request comes back already finished; its outcome still has to
+	// be read once, because a refusal is reported inside the result.
+	settled := make([]bool, len(ops))
+	for i := range ops {
+		settled[i] = ops[i].OperationID == ""
+	}
+	for first := true; ; first = false {
 		pending := 0
-		for _, op := range ops {
-			if !isTerminalOpState(op.State) {
-				pending++
+		replayed := 0
+		for i, op := range ops {
+			if settled[i] {
+				continue
+			}
+			pending++
+			if isTerminalOpState(op.State) {
+				replayed++
 			}
 		}
 		if pending == 0 {
 			return ops, nil
 		}
 
-		if err := a.sleep(ctx, interval); err != nil {
-			return ops, err
+		if !first || replayed < pending {
+			if err := a.sleep(ctx, interval); err != nil {
+				return ops, err
+			}
 		}
 
 		for i := range ops {
-			if isTerminalOpState(ops[i].State) {
+			if settled[i] {
 				continue
 			}
 			raw, _, err := sess.Client.ExecuteCommand(ctx, sess.Profile.DeviceID, sess.PrivKey, "ops.get", api.CommandRequest{
@@ -645,6 +658,7 @@ func (a *App) pollOperations(
 				ops[i].Result = status.Result
 				ops[i].ErrorCode = status.ErrorCode
 				ops[i].ErrorDetail = status.ErrorDetail
+				settled[i] = isTerminalOpState(ops[i].State)
 			}
 		}
 

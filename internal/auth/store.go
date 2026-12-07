@@ -206,6 +206,8 @@ func sanitizeFilenamePart(in string) string {
 	return strings.Trim(b.String(), ".")
 }
 
+func fileKeyStore() bool { return os.Getenv("AQBOT_KEY_STORE") == "file" }
+
 func keyringAccount(profile, host string, pending bool) string {
 	acc := profile + "@" + host
 	if pending {
@@ -269,6 +271,10 @@ func (s *Store) saveKeyInternal(profile, host string, priv ed25519.PrivateKey, p
 	if err != nil {
 		return err
 	}
+	// AQBOT_KEY_STORE=file is for hosts without a usable keyring (CI, containers).
+	if fileKeyStore() {
+		return WriteFileAtomic0600(fallbackPath, []byte(encoded+"\n"))
+	}
 	if kerr := keyring.Set(KeyringService, acc, encoded); kerr == nil {
 		// Clean up any stale fallback file.
 		_ = os.Remove(fallbackPath)
@@ -291,7 +297,10 @@ func (s *Store) LoadKey(profile, host string) (ed25519.PrivateKey, error) {
 
 func (s *Store) loadKeyInternal(profile, host string, pending bool) (ed25519.PrivateKey, error) {
 	acc := keyringAccount(profile, host, pending)
-	val, kerr := keyring.Get(KeyringService, acc)
+	val, kerr := "", error(keyring.ErrNotFound)
+	if !fileKeyStore() {
+		val, kerr = keyring.Get(KeyringService, acc)
+	}
 	if kerr == nil && strings.TrimSpace(val) != "" {
 		return DecodePrivateKey(val)
 	}
@@ -316,7 +325,9 @@ func (s *Store) DeleteKey(profile, host string) error {
 
 func (s *Store) deleteKeyInternal(profile, host string, pending bool) error {
 	acc := keyringAccount(profile, host, pending)
-	_ = keyring.Delete(KeyringService, acc)
+	if !fileKeyStore() {
+		_ = keyring.Delete(KeyringService, acc)
+	}
 	fallbackPath, err := s.fallbackKeyPath(profile, host, pending)
 	if err != nil {
 		return err

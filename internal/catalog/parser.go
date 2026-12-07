@@ -753,11 +753,12 @@ func parseScalarOrObject(root, propSchema *jsonSchema, raw string, readSource fu
 	}
 	_, types := effectiveSchemaVariants(root, propSchema)
 	if len(types) == 0 {
-		// Untyped schema: try JSON if it looks like object/array, else string.
-		if err := validateEnum(root, propSchema, raw); err != nil {
+		// Untyped schema accepts any JSON; plain words stay strings.
+		val := parseKVValue(raw)
+		if err := validateEnum(root, propSchema, val); err != nil {
 			return nil, err
 		}
-		return raw, nil
+		return val, nil
 	}
 
 	// Single type: strict conversion.
