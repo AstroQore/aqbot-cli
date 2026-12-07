@@ -93,10 +93,10 @@ func encodeCompactJSON(w io.Writer, v any) error {
 
 // Regexes to strip ANSI/VT escape sequences before character-level filtering.
 var (
-	reOSC    = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
-	reDCS    = regexp.MustCompile(`\x1b[PX^_][^\x1b]*\x1b\\`)
-	reCSI    = regexp.MustCompile(`(?:\x1b\[|\x{009b})[0-9;?]*[ -/]*[@-~]`)
-	reEsc2   = regexp.MustCompile(`\x1b[@-Z\\-_]`)
+	reOSC  = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
+	reDCS  = regexp.MustCompile(`\x1b[PX^_][^\x1b]*\x1b\\`)
+	reCSI  = regexp.MustCompile(`(?:\x1b\[|\x{009b})[0-9;?]*[ -/]*[@-~]`)
+	reEsc2 = regexp.MustCompile(`\x1b[@-Z\\-_]`)
 )
 
 // SanitizeText strips ANSI escape sequences, C0/C1 control characters, DEL,

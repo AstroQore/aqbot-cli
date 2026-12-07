@@ -57,7 +57,10 @@ func (a *App) loadActiveSession(opts GlobalOpts) (*activeSession, error) {
 	}, nil
 }
 
-func (a *App) syncCatalog(ctx context.Context, opts GlobalOpts, sess *activeSession) (*catalog.Catalog, string, error) {
+const catalogTTL = 10 * time.Minute
+
+// syncCatalog returns the command catalogue; fresh allows a recent local copy.
+func (a *App) syncCatalog(ctx context.Context, opts GlobalOpts, sess *activeSession, fresh bool) (*catalog.Catalog, string, error) {
 	cachePath, err := a.Store.CatalogCachePath(opts.Profile, sess.Profile.DeviceID)
 	if err != nil {
 		return nil, "", err
@@ -65,6 +68,11 @@ func (a *App) syncCatalog(ctx context.Context, opts GlobalOpts, sess *activeSess
 	cached, _ := catalog.LoadCache(cachePath)
 	etag := ""
 	if cached != nil {
+		// The server re-checks every command, so a slightly old catalogue only
+		// affects local argument parsing.
+		if info, statErr := os.Stat(cachePath); fresh && statErr == nil && time.Since(info.ModTime()) < catalogTTL {
+			return cached, "", nil
+		}
 		etag = cached.ETag
 	}
 
@@ -90,6 +98,9 @@ func (a *App) syncCatalog(ctx context.Context, opts GlobalOpts, sess *activeSess
 	}
 	if changed {
 		_ = catalog.SaveCache(cachePath, cat)
+	} else {
+		now := time.Now()
+		_ = os.Chtimes(cachePath, now, now)
 	}
 
 	if cat.MinClientVersion != "" {
@@ -130,7 +141,7 @@ func (a *App) runSchema(ctx context.Context, opts GlobalOpts, args []string) int
 	reqCtx, cancel := context.WithTimeout(ctx, opts.Timeout)
 	defer cancel()
 
-	cat, reqID, err := a.syncCatalog(reqCtx, opts, sess)
+	cat, reqID, err := a.syncCatalog(reqCtx, opts, sess, false)
 	if err != nil {
 		ec, code, msg, rID, u := mapError(err)
 		return a.emitError(opts.Format, ec, code, msg, rID, nil, u)
@@ -259,13 +270,20 @@ func (a *App) runCatalogCommand(ctx context.Context, opts GlobalOpts, args []str
 	reqCtx, cancel := context.WithTimeout(ctx, opts.Timeout)
 	defer cancel()
 
-	cat, catReqID, err := a.syncCatalog(reqCtx, opts, sess)
+	cat, catReqID, err := a.syncCatalog(reqCtx, opts, sess, true)
+	var cmd *catalog.CommandSpec
+	consumed := 0
+	if err == nil {
+		if cmd, consumed = cat.MatchCommand(args); cmd == nil {
+			if cat, catReqID, err = a.syncCatalog(reqCtx, opts, sess, false); err == nil {
+				cmd, consumed = cat.MatchCommand(args)
+			}
+		}
+	}
 	if err != nil {
 		ec, code, msg, rID, u := mapError(err)
 		return a.emitError(opts.Format, ec, code, msg, rID, nil, u)
 	}
-
-	cmd, consumed := cat.MatchCommand(args)
 	if cmd == nil {
 		return a.emitError(opts.Format, ExitUsageOrPreview, "unknown_command",
 			fmt.Sprintf("未知命令: %s（运行 aqbot-cli schema 查看可用命令）", strings.Join(args, " ")),
@@ -427,7 +445,13 @@ func (a *App) runCatalogCommand(ctx context.Context, opts GlobalOpts, args []str
 	succeeded := 0
 	failed := 0
 	var firstErrCode, firstErrDetail string
-	for _, op := range finalOps {
+	for i, op := range finalOps {
+		// An operation can finish normally and still report a refusal.
+		if refused, code, detail := businessFailure(op); refused {
+			finalOps[i].State, op.State = "failed", "failed"
+			op.ErrorCode, op.ErrorDetail = code, detail
+			finalOps[i].ErrorCode, finalOps[i].ErrorDetail = code, detail
+		}
 		switch op.State {
 		case "succeeded":
 			succeeded++
@@ -519,6 +543,33 @@ func extractOperations(raw json.RawMessage) ([]operationItem, bool) {
 		})
 	}
 	return out, true
+}
+
+func businessFailure(op operationItem) (bool, string, string) {
+	result, isMap := op.Result.(map[string]any)
+	if !isMap || op.State != "succeeded" {
+		return false, "", ""
+	}
+	if ok, isBool := result["ok"].(bool); !isBool || ok {
+		return false, "", ""
+	}
+	text := func(keys ...string) string {
+		for _, key := range keys {
+			if v, isString := result[key].(string); isString && v != "" {
+				return v
+			}
+		}
+		return ""
+	}
+	code := text("code", "error_code")
+	if code == "" {
+		code = "operation_failed"
+	}
+	detail := text("message", "error")
+	if detail == "" {
+		detail = "操作未完成"
+	}
+	return true, code, detail
 }
 
 func isTerminalOpState(state string) bool {

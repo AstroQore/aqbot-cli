@@ -33,17 +33,17 @@ const (
 
 // GlobalOpts holds global CLI options accepted in any argument position.
 type GlobalOpts struct {
-	GroupID    *int64
-	Yes        bool
-	DryRun     bool
-	RequestID  string
-	Format     output.Format
-	Timeout    time.Duration
-	URL        string
-	URLSet     bool
-	Profile    string
-	NoWait     bool
-	Help       bool
+	GroupID   *int64
+	Yes       bool
+	DryRun    bool
+	RequestID string
+	Format    output.Format
+	Timeout   time.Duration
+	URL       string
+	URLSet    bool
+	Profile   string
+	NoWait    bool
+	Help      bool
 }
 
 // App is the top-level CLI runtime with injectable IO, storage, clock, and browser opener.
@@ -652,4 +652,3 @@ func imagesUploadHelpText() string {
 类型: 写操作（不带 --yes 仅预演，退出码 2）
 `
 }
-

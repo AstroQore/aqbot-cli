@@ -28,9 +28,10 @@ const (
 type RetryMode int
 
 const (
-	RetryModeNone  RetryMode = iota
-	RetryModeRead            // 1 network retry; bounded 5xx/429 retry respecting Retry-After
-	RetryModeWrite           // 1 network retry with identical request body (same request_id); then OutcomeUnknownError
+	RetryModeNone   RetryMode = iota
+	RetryModeRead             // 1 network retry; bounded 5xx/429 retry respecting Retry-After
+	RetryModeUpload           // no retry (not idempotent); a lost response is OutcomeUnknownError
+	RetryModeWrite            // 1 network retry with identical request body (same request_id); then OutcomeUnknownError
 )
 
 // Envelope is the frozen /cli/v1/* HTTP JSON response envelope.
@@ -273,7 +274,7 @@ func (c *Client) ExecuteCommand(ctx context.Context, deviceID string, priv ed255
 
 // UploadImage uploads raw image bytes to POST /cli/v1/images.
 func (c *Client) UploadImage(ctx context.Context, deviceID string, priv ed25519.PrivateKey, contentType string, raw []byte, requestID string) (json.RawMessage, string, error) {
-	return c.do(ctx, "/cli/v1/images", contentType, raw, deviceID, priv, RetryModeWrite, requestID)
+	return c.do(ctx, "/cli/v1/images", contentType, raw, deviceID, priv, RetryModeUpload, requestID)
 }
 
 func (c *Client) do(
@@ -306,6 +307,7 @@ func (c *Client) do(
 		statusRetriesLeft = 0
 	}
 
+	isWrite := retryMode == RetryModeWrite || retryMode == RetryModeUpload
 	statusAttempt := 0
 	for {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, fullURL, bytes.NewReader(body))
@@ -340,7 +342,7 @@ func (c *Client) do(
 		resp, err := c.HTTP.Do(req)
 		if err != nil {
 			if errors.Is(ctx.Err(), context.Canceled) {
-				if retryMode == RetryModeWrite {
+				if isWrite {
 					return nil, clientRequestID, &OutcomeUnknownError{RequestID: clientRequestID, Cause: err}
 				}
 				return nil, "", &NetworkError{Cause: err}
@@ -348,14 +350,14 @@ func (c *Client) do(
 			if netRetriesLeft > 0 {
 				netRetriesLeft--
 				if sleepErr := c.sleep(ctx, 250*time.Millisecond); sleepErr != nil {
-					if retryMode == RetryModeWrite {
+					if isWrite {
 						return nil, clientRequestID, &OutcomeUnknownError{RequestID: clientRequestID, Cause: err}
 					}
 					return nil, "", &NetworkError{Cause: err}
 				}
 				continue
 			}
-			if retryMode == RetryModeWrite {
+			if isWrite {
 				return nil, clientRequestID, &OutcomeUnknownError{RequestID: clientRequestID, Cause: err}
 			}
 			return nil, "", &NetworkError{Cause: err}
@@ -372,7 +374,7 @@ func (c *Client) do(
 				netRetriesLeft--
 				continue
 			}
-			if retryMode == RetryModeWrite {
+			if isWrite {
 				return nil, clientRequestID, &OutcomeUnknownError{RequestID: clientRequestID, Cause: readErr}
 			}
 			return nil, "", &NetworkError{Cause: readErr}
@@ -389,6 +391,13 @@ func (c *Client) do(
 
 		var env Envelope
 		if err := json.Unmarshal(rawResp, &env); err != nil {
+			// A bare 5xx comes from a proxy: the write may have gone through.
+			if isWrite && resp.StatusCode >= 500 {
+				return nil, clientRequestID, &OutcomeUnknownError{
+					RequestID: clientRequestID,
+					Cause:     fmt.Errorf("服务返回非预期响应 (HTTP %d)", resp.StatusCode),
+				}
+			}
 			if resp.StatusCode >= 500 || resp.StatusCode == 0 {
 				return nil, "", &NetworkError{
 					StatusCode: resp.StatusCode,
