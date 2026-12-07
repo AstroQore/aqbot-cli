@@ -600,6 +600,16 @@ func parseSecretContent(root, propSchema *jsonSchema, raw []byte) (any, error) {
 		}
 		return out, nil
 	}
+	if isSchemaType(root, propSchema, "object") {
+		val, err := decodeJSONValue(raw)
+		if err != nil {
+			return nil, err
+		}
+		if _, ok := val.(map[string]any); !ok {
+			return nil, errors.New("内容必须是 JSON 对象")
+		}
+		return val, nil
+	}
 	val := strings.TrimRight(string(raw), "\r\n")
 	return val, nil
 }

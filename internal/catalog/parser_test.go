@@ -309,3 +309,23 @@ func TestGenerateAPIKeyFormat(t *testing.T) {
 		t.Fatalf("token_hint = %q, want %q", k.TokenHint, wantHint)
 	}
 }
+
+func TestSecretObjectIsSentAsAnObject(t *testing.T) {
+	cmd := &CommandSpec{
+		Name: "activity.create", Group: "none", Write: true,
+		Params: json.RawMessage(`{"type":"object","properties":{"document":{"type":"object"}},"required":["document"]}`),
+		CLI:    &CLIHints{File: "document", Secret: []string{"document"}},
+	}
+	for _, flag := range []string{"--document-file", "--file"} {
+		parsed, err := ParseCommandArgs(cmd, []string{flag, "-"}, strings.NewReader(`{"name":"活动"}`), nil)
+		if err != nil {
+			t.Fatalf("%s: %v", flag, err)
+		}
+		if doc, ok := parsed.Params["document"].(map[string]any); !ok || doc["name"] != "活动" {
+			t.Fatalf("%s: document = %#v", flag, parsed.Params["document"])
+		}
+	}
+	if _, err := ParseCommandArgs(cmd, []string{"--document-file", "-"}, strings.NewReader(`[1]`), nil); err == nil {
+		t.Fatal("a document that is not an object must be refused")
+	}
+}
