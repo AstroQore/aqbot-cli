@@ -747,12 +747,12 @@ func TestEndToEndLoginReadPreviewWritePollErrorsAndExitCodes(t *testing.T) {
 		t.Fatalf("expected retry hint with request-id on stderr, got: %s", stderr.String())
 	}
 
-	// 9. Error exit codes: 503 unavailable -> 3, 403 forbidden -> 4, usage -> 2.
+	// 9. Error exit codes: 503 unavailable on a write -> 6 (it may have been accepted), 403 forbidden -> 4, usage -> 2.
 	fs.mu.Lock()
 	fs.nextWriteMode = "error_503"
 	fs.mu.Unlock()
-	if code := runCLI(a, stdout, stderr, "", "config", "set", "--group", "-1001234567890", "k=1", "--yes"); code != ExitNetwork {
-		t.Fatalf("expected 503 unavailable exit 3, got %d", code)
+	if code := runCLI(a, stdout, stderr, "", "config", "set", "--group", "-1001234567890", "k=1", "--yes"); code != ExitOutcomeUnknown {
+		t.Fatalf("expected 503 unavailable exit 6, got %d", code)
 	}
 	fs.mu.Lock()
 	fs.nextWriteMode = "error_403"

@@ -425,7 +425,8 @@ func (c *Client) do(
 				code = "unavailable"
 				msg = "服务暂时不可用"
 			}
-			maybeApplied = maybeApplied || resp.StatusCode == http.StatusInternalServerError
+			// Only this outage is reported before the server accepts anything.
+			maybeApplied = maybeApplied || (resp.StatusCode >= 500 && code != "authority_unavailable")
 			return nil, respReqID, failure(&APIError{
 				StatusCode: resp.StatusCode,
 				Code:       code,

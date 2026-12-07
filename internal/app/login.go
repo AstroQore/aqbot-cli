@@ -386,13 +386,12 @@ func (a *App) runLogout(ctx context.Context, opts GlobalOpts, args []string) int
 		reqID = rID
 		if err != nil {
 			var ae *api.APIError
-			if errors.As(err, &ae) && (ae.Code == "unauthenticated" || ae.Code == "device_revoked") {
+			if errors.As(err, &ae) && ae.Code == "device_revoked" {
 				// Already revoked server-side; proceed with local cleanup.
 			} else {
 				ec, code, msg, errReqID, u := mapError(err)
-				if ec == ExitNetwork {
-					fmt.Fprintln(a.Stderr, "提示：服务端不可达；如仅需删除本地凭据，请运行 aqbot-cli logout --local")
-				}
+				// An unauthenticated answer may only mean a wrong clock: the device can still be live.
+				fmt.Fprintln(a.Stderr, "提示：设备可能仍然有效，可在 MiniApp 的 CLI 设备页撤销；仅删除本地凭据请运行 aqbot-cli logout --local")
 				return a.emitError(opts.Format, ec, code, msg, errReqID, nil, u)
 			}
 		}
