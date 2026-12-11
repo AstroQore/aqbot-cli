@@ -110,7 +110,7 @@ func (a *App) syncCatalog(ctx context.Context, opts GlobalOpts, sess *activeSess
 	if cat.MinClientVersion != "" {
 		curVer := a.version()
 		if curVer != "" && curVer != "dev" && catalog.CompareSemver(curVer, cat.MinClientVersion) < 0 {
-			fmt.Fprintf(a.Stderr, "提示：当前客户端版本 %s 低于服务端最低兼容版本 %s，请升级 aqbot-cli。\n", curVer, cat.MinClientVersion)
+			fmt.Fprintf(a.Stderr, "提示：当前客户端版本 %s 低于服务端最低兼容版本 %s，请运行 aqbot-cli upgrade 升级。\n", curVer, cat.MinClientVersion)
 		}
 	}
 	return cat, reqID, nil

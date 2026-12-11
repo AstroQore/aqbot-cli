@@ -21,6 +21,8 @@ import (
 // Version is set at build time via -ldflags "-X github.com/AstroQore/aqbot-cli/internal/app.Version=..."
 var Version = "dev"
 
+const updateTimeout = 3 * time.Minute
+
 // Frozen CLI exit codes.
 const (
 	ExitOK             = 0
@@ -142,6 +144,9 @@ func (a *App) newAPIClient(baseURL string, timeout time.Duration) (*api.Client, 
 
 // Run executes aqbot-cli with the given argument slice (excluding argv[0]) and returns an exit code.
 func (a *App) Run(ctx context.Context, args []string) int {
+	if len(args) == 1 && args[0] == "--version" {
+		args = []string{"version"}
+	}
 	opts, rem, err := parseGlobalArgs(args, a.getenv)
 	if err != nil {
 		return a.emitError(output.FormatJSON, ExitUsageOrPreview, "invalid_params", err.Error(), "", nil, globalHelpText())
@@ -174,6 +179,12 @@ func (a *App) Run(ctx context.Context, args []string) int {
 			return ExitOK
 		}
 		return a.runVersion(opts)
+	case "upgrade":
+		if opts.Help {
+			_, _ = io.WriteString(a.Stdout, upgradeHelpText())
+			return ExitOK
+		}
+		return a.runUpgrade(ctx, opts, rem[1:])
 	case "skills":
 		return a.runSkills(opts, rem[1:])
 	case "login":
@@ -568,6 +579,9 @@ func (a *App) runHelp(ctx context.Context, opts GlobalOpts, args []string) int {
 	case "skills":
 		_, _ = io.WriteString(a.Stdout, skillsHelpText())
 		return ExitOK
+	case "upgrade":
+		_, _ = io.WriteString(a.Stdout, upgradeHelpText())
+		return ExitOK
 	case "version":
 		_, _ = io.WriteString(a.Stdout, "用法: aqbot-cli version\n显示客户端版本信息。\n")
 		return ExitOK
@@ -598,6 +612,7 @@ func globalHelpText() string {
   skills read [名称]    读取内置 SKILL.md
   images upload <文件>  上传图片资产（≤10 MiB，需 --yes）
   version               显示客户端版本
+  upgrade               更新到最新发布版本（--check 只查看）
   help [命令...]        显示帮助
 
 业务命令由服务端按登录身份动态下发，运行 "aqbot-cli schema" 查看完整列表。

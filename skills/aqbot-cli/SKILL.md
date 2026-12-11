@@ -14,6 +14,8 @@ description: 使用 aqbot-cli 管理 AQ Bot 群配置、活动、成员、商店
    - 运行 `aqbot-cli login --start --no-open`，将返回的 Telegram 链接与 8 位配对码交给用户核对。
    - 用户在 Telegram MiniApp 批准并提供 6 位确认码后，运行 `aqbot-cli login --code <6位码>` 完成绑定。
 
+提示客户端版本过低时，运行 `aqbot-cli upgrade` 升级（`--check` 只查看）。
+
 ## 2. 通过 schema 发现命令与参数
 
 - `aqbot-cli schema`：列出当前账号有权使用的全部命令、是否需要 `--group`、是否写操作及是否不可逆。

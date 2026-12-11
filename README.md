@@ -2,20 +2,33 @@
 
 AQ Bot 管理者命令行工具（Go 薄客户端）：负责本机 Ed25519 设备登录、请求签名、按服务端动态目录解析参数以及结构化输出。业务命令与权限校验均由服务端统一控制。
 
-## 安装与构建
+## 安装
+
+macOS 和 Linux：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AstroQore/aqbot-cli/main/install.sh | sh
+```
+
+脚本会下载对应平台的最新版本，校验 SHA-256 后装到 `~/.local/bin/aqbot-cli`。可用 `AQBOT_INSTALL_DIR` 换目录，用 `AQBOT_VERSION=0.2.0` 装指定版本。Windows 从[发布页](https://github.com/AstroQore/aqbot-cli/releases)下载 `.exe`。
+
+升级：
+
+```bash
+aqbot-cli upgrade          # 下载最新版本，校验后替换当前程序
+aqbot-cli upgrade --check  # 只查看是否有新版本
+```
+
+## 从源码构建与发布
 
 需要 Go 1.24+：
 
 ```bash
-make build
-# 生成 ./aqbot-cli（可自行放到 PATH 中）
+make build                  # 生成 ./aqbot-cli
+make dist VERSION=0.1.0     # 全平台构建与 dist/SHA256SUMS
 ```
 
-交叉编译全平台发行包（macOS / Linux / Windows × amd64 / arm64）并生成 `dist/SHA256SUMS`：
-
-```bash
-make dist VERSION=v0.1.0
-```
+发布新版本：推送形如 `v0.2.0` 的 tag，GitHub Actions 会跑测试、构建全平台程序并创建 Release。
 
 ## 登录与身份
 
