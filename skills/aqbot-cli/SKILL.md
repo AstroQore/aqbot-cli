@@ -53,6 +53,17 @@ description: >-
 批量用 `activity deliver-batch <类型> <活动ID> --codes-file <文件>`（每行一个兑换码，数量等于待发放的奖项数）。
 创建活动时带上 `cdk_text` 或奖品的 `cdk` 并设 `auto_redeem: true`，开奖后会自动私信发码。
 
+### 成员与风控
+
+- 参与限制豁免：`guard exempt <用户ID> [次数]`、`guard exempt-clear <用户ID>`。
+- 指令风控：`guard cmd-list` 查看被限制的成员和白名单，`guard cmd-unblock <用户ID>` 解除限制，`guard cmd-whitelist-add|remove <用户ID>` 管理白名单。
+- `activity check <活动ID> <次数>` 找出参与次数超过指定次数的成员；`logs admin` 查看最近 7 天的管理操作日志。
+
+### 群知识库与记忆
+
+`ai context` 查看；`ai kb-add <内容>`、`ai kb-update <ID> <内容>`、`ai kb-delete <ID>` 管理知识库，`ai memory-add <内容>`、`ai memory-delete <ID>` 管理群长期记忆。
+写入的记忆会被小Q整理成自己的表述，以 `ai context` 里看到的为准。
+
 ### 配置
 
 `config list --group <群> [--changed]` 查看，`config set 键=值 … --group <群>` 修改。小Q 相关配置（`ai.*` 等）每次只改一项。
