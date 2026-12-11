@@ -66,6 +66,9 @@ func (u *Updater) Latest(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Without an Accept header the hosting site can answer from an older cached copy for a while
+	// after a release; this is the request the install script's curl makes.
+	req.Header.Set("Accept", "*/*")
 	// The hosting site answers with a redirect to the tag's page; the tag is all that is needed.
 	client := *u.HTTP
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

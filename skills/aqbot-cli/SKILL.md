@@ -38,17 +38,18 @@ description: >-
 
 ### 活动
 
-1. `aqbot-cli activity schema <lottery|red|rush|quiz>` 查字段；
+1. `aqbot-cli activity schema <lottery|red|rush|quiz>` 查字段；只有 `required` 里列出的必填，其余不写就用默认值（不写开奖条件即手动开奖，不写门槛即不设门槛）；
 2. 把内容写成 JSON 文件，`aqbot-cli activity create <类型> --file <文件> --group <群>`；
 3. 修改：`activity load <类型> <活动ID>` 取当前内容，改好后连同其中的 `expected_version` 用 `activity edit` 提交，只需保留要改的字段。提示活动已被修改时重新 `activity load`。
 
+查看、开奖、取消等命令都要同时给出类型和活动 ID（`activity get lottery <活动ID>`），ID 取自创建结果或 `activity list`。
 创建活动会在群里发公告；红包会先从创建者的积分里扣出总额，`activity delete-refund` 退回。
 
 ### 商店
 
 `aqbot-cli shop schema <item|category|bulk>` 查文档字段，再用 `shop add-item`、`shop update-item`、
 `shop upsert-category`、`shop bulk-update-items` 配 `--file` 提交。修改商品只需 `item_id` 和要改的字段。
-发货用 `shop fulfill-order <单号> [--delivery-note 说明]`，导出订单用 `shop orders-export`（CSV 在 `data.csv`）。
+发货用 `shop fulfill-order <单号> [--delivery-note 说明]`。导出订单用 `shop orders-export`：CSV 文本在结果的 `data.csv`、建议文件名在 `data.filename`，需要自己写入文件。
 
 ### 发奖
 
@@ -60,11 +61,12 @@ description: >-
 
 - 参与限制豁免：`guard exempt <用户ID> [次数]`、`guard exempt-clear <用户ID>`。
 - 指令风控：`guard cmd-list` 查看被限制的成员和白名单，`guard cmd-unblock <用户ID>` 解除限制，`guard cmd-whitelist-add|remove <用户ID>` 管理白名单。
-- `activity check <活动ID> <次数>` 找出参与次数超过指定次数的成员；`logs admin` 查看最近 7 天的管理操作日志。
+- `activity check <活动ID> <次数>` 找出参与次数超过指定次数的成员。
+- 查操作记录：`logs interactions` 是 MiniApp 和 CLI 提交的全部写操作（活动、积分、名单、商店等）；`logs admin` 是最近 7 天的权限变更、豁免、指令风控、知识库与记忆操作。
 
 ### 黑名单、名单与群 API
 
-- 群黑名单：`blacklist add|remove --targets "<用户ID或@用户名，可多个>"`；签到守卫名单用 `guard blacklist-add|remove`、`guard whitelist-add|remove`，`guard list` 查看。
+- 群黑名单：`blacklist add|remove --user-id <用户ID>`（多个用 `--targets "<ID 或 @用户名，空格分隔>"`），`guard list` 查看；`guard blacklist-add|remove` 操作的是同一份名单。自动审核白名单用 `guard whitelist-add|remove`。
 - 活动可引用的群名单：`lists create <名称>`、`lists member-set <名单ID> <用户ID> [--expires-in-seconds N]`、`lists member-remove`、`lists delete`；`api get` 查看名单、密钥和 API 开关。
 - 群 API：`api-keys enable true|false` 开关；`api-keys create --scopes <权限> --out <文件>` 新建密钥，`api-keys revoke|restore <密钥ID>`。
 
@@ -80,7 +82,7 @@ description: >-
 
 ### 群知识库与记忆
 
-`ai context` 查看；`ai kb-add <内容>`、`ai kb-update <ID> <内容>`、`ai kb-delete <ID>` 管理知识库，`ai memory-add <内容>`、`ai memory-delete <ID>` 管理群长期记忆。
+`ai context` 查看（条目 ID 在其中，新增后也从这里取）；`ai kb-add <内容>`、`ai kb-update <ID> <内容>`、`ai kb-delete <ID>` 管理知识库，`ai memory-add <内容>`、`ai memory-delete <ID>` 管理群长期记忆。
 写入的记忆会被小Q整理成自己的表述，以 `ai context` 里看到的为准。
 
 ### 配置
