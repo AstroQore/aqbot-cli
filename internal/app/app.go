@@ -474,7 +474,7 @@ func mapError(err error) (exitCode int, code string, message string, requestID s
 		switch ae.Code {
 		case "unknown_command", "invalid_params", "group_required":
 			return ExitUsageOrPreview, ae.Code, ae.Message, ae.RequestID, ""
-		case "unavailable", "authority_unavailable":
+		case "unavailable", "authority_unavailable", "draining":
 			return ExitNetwork, ae.Code, ae.Message, ae.RequestID, ""
 		default:
 			if ae.StatusCode == 502 || ae.StatusCode == 503 || ae.StatusCode == 504 {

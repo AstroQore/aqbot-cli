@@ -202,3 +202,22 @@ func TestRefusedWriteRetryLeavesTheOutcomeUnknown(t *testing.T) {
 		t.Fatalf("an unreachable server never received the write, got %v", err)
 	}
 }
+
+func TestRestartingServerIsNotAnUnknownOutcome(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"ok":false,"error":{"code":"draining","message":"busy"}}`))
+	}))
+	defer srv.Close()
+	c, err := NewClient(srv.URL, "0.1.0", 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, priv, _ := auth.GenerateKeyPair()
+	_, _, err = c.ExecuteCommand(context.Background(), "dev-1", priv, "config.set", CommandRequest{RequestID: "mine"}, RetryModeWrite)
+	var refused *APIError
+	var unknown *OutcomeUnknownError
+	if !errors.As(err, &refused) || errors.As(err, &unknown) || refused.Code != "draining" {
+		t.Fatalf("a server that is restarting accepted nothing, got %v", err)
+	}
+}

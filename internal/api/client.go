@@ -425,8 +425,8 @@ func (c *Client) do(
 				code = "unavailable"
 				msg = "服务暂时不可用"
 			}
-			// Only this outage is reported before the server accepts anything.
-			maybeApplied = maybeApplied || (resp.StatusCode >= 500 && code != "authority_unavailable")
+			// These refusals are issued before the server accepts anything.
+			maybeApplied = maybeApplied || (resp.StatusCode >= 500 && !refusedBeforeAccepting[code])
 			return nil, respReqID, failure(&APIError{
 				StatusCode: resp.StatusCode,
 				Code:       code,
@@ -438,6 +438,8 @@ func (c *Client) do(
 		return env.Data, respReqID, nil
 	}
 }
+
+var refusedBeforeAccepting = map[string]bool{"authority_unavailable": true, "draining": true, "cli_disabled": true}
 
 // neverSent reports a failure to connect, before any byte of the request left.
 func neverSent(err error) bool {
