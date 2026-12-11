@@ -22,7 +22,10 @@ description: >-
 ## 找命令
 
 - `aqbot-cli schema` 列出全部命令，含是否要 `--group`、是否写操作、是否不可逆。
-- `aqbot-cli schema <命令>`（如 `schema config set`）看参数、位置参数和文件参数。
+- `aqbot-cli <分组> --help`（如 `activity --help`、`shop --help`、`guard --help`）列出一组命令和各自的一句说明。
+- `aqbot-cli <命令> --help`（如 `activity deliver --help`）说明每个参数填什么、值从哪条命令的结果里取；
+  `aqbot-cli schema <命令>` 给出同样内容的 JSON（每个参数带 `description`）。执行不熟悉的命令前先看其中一个。
+- 参数名里的下划线在命令行写成短横线（`expires_at` → `--expires-at`）；标为位置参数的按顺序直接写在命令后。
 - `aqbot-cli groups list` 找群号；多数命令要 `--group <群ID>`（或环境变量 `AQBOT_GROUP`）。
 - 列表类结果带 `next_cursor` 时用 `--cursor` 翻页。给人看可加 `--format table`。
 
@@ -58,6 +61,22 @@ description: >-
 - 参与限制豁免：`guard exempt <用户ID> [次数]`、`guard exempt-clear <用户ID>`。
 - 指令风控：`guard cmd-list` 查看被限制的成员和白名单，`guard cmd-unblock <用户ID>` 解除限制，`guard cmd-whitelist-add|remove <用户ID>` 管理白名单。
 - `activity check <活动ID> <次数>` 找出参与次数超过指定次数的成员；`logs admin` 查看最近 7 天的管理操作日志。
+
+### 黑名单、名单与群 API
+
+- 群黑名单：`blacklist add|remove --targets "<用户ID或@用户名，可多个>"`；签到守卫名单用 `guard blacklist-add|remove`、`guard whitelist-add|remove`，`guard list` 查看。
+- 活动可引用的群名单：`lists create <名称>`、`lists member-set <名单ID> <用户ID> [--expires-in-seconds N]`、`lists member-remove`、`lists delete`；`api get` 查看名单、密钥和 API 开关。
+- 群 API：`api-keys enable true|false` 开关；`api-keys create --scopes <权限> --out <文件>` 新建密钥，`api-keys revoke|restore <密钥ID>`。
+
+### 模板、草稿与图片
+
+`template list` 列出公共模板、个人模板、草稿和近期活动；`template get|saved <类型> <ID>` 取出内容作为新活动的起点，
+`template save`、`draft save` 配 `--file` 保存。活动或商品要配图时先 `images upload <文件> --yes`，把返回的素材 ID 填进文档。
+
+### 管理员权限
+
+`admins list` 查看每位管理员的权限、可用的预设（`presets`）和权限项（`scopes`）；`admins set <用户ID> --preset <预设>` 或 `--scopes <权限,…>` 修改，
+`admins reset <用户ID>` 恢复默认，`admins default <预设>` 设置新管理员的默认预设。
 
 ### 群知识库与记忆
 

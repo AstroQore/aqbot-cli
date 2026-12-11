@@ -640,6 +640,8 @@ func globalHelpText() string {
   help [命令...]        显示帮助
 
 业务命令由服务端按登录身份动态下发，运行 "aqbot-cli schema" 查看完整列表。
+"aqbot-cli <分组> --help"（如 activity、shop、guard）列出一组命令，
+"aqbot-cli <命令> --help" 说明每个参数。完整用法见 "aqbot-cli skills read"。
 
 全局选项（可放在任意位置）:
   --group <群ID>        目标群 ID（也可用环境变量 AQBOT_GROUP，支持负群号）

@@ -59,3 +59,20 @@ func writeSkill(dir string) error {
 	}
 	return os.WriteFile(path, []byte(aqbotcli.EmbeddedSkillAQBotCLI), 0o644)
 }
+
+// SyncInstalledSkill brings an installed skill in line with this binary.
+//
+// However the binary was replaced (upgrade, install script, a manual copy),
+// the first run rewrites a stale skill.  Where the skill was never installed
+// or was removed, nothing is created.
+func SyncInstalledSkill() {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return
+	}
+	current, err := os.ReadFile(filepath.Join(home, ".agents", "skills", "aqbot-cli", "SKILL.md"))
+	if err != nil || string(current) == aqbotcli.EmbeddedSkillAQBotCLI {
+		return
+	}
+	_, _ = installSkill()
+}

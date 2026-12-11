@@ -289,9 +289,18 @@ func (a *App) runCatalogCommand(ctx context.Context, opts GlobalOpts, args []str
 		return a.emitError(opts.Format, ec, code, msg, rID, nil, u)
 	}
 	if cmd == nil {
+		// A first word alone ("guard", "shop --help") names a group: list what is under it.
+		group := catalog.FormatGroupUsage(cat, strings.SplitN(args[0], ".", 2)[0])
+		if group != "" && opts.Help {
+			_, _ = io.WriteString(a.Stdout, group)
+			return ExitOK
+		}
+		hint := "运行 aqbot-cli schema 查看可用命令"
+		if group != "" {
+			hint = fmt.Sprintf("运行 aqbot-cli %s --help 查看这一组的命令", strings.SplitN(args[0], ".", 2)[0])
+		}
 		return a.emitError(opts.Format, ExitUsageOrPreview, "unknown_command",
-			fmt.Sprintf("未知命令: %s（运行 aqbot-cli schema 查看可用命令）", strings.Join(args, " ")),
-			catReqID, nil, "")
+			fmt.Sprintf("未知命令: %s（%s）", strings.Join(args, " "), hint), catReqID, nil, group)
 	}
 
 	if opts.Help {

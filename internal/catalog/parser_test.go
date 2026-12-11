@@ -329,3 +329,38 @@ func TestSecretObjectIsSentAsAnObject(t *testing.T) {
 		t.Fatal("a document that is not an object must be refused")
 	}
 }
+
+func TestUsageNamesPositionalsAndDescribesParameters(t *testing.T) {
+	cmd := &CommandSpec{
+		Name: "activity.deliver", Summary: "发放单项奖励", Group: "required", Write: true,
+		Params: json.RawMessage(`{"type":"object","required":["kind","index"],"properties":{
+			"kind":{"type":"string","description":"活动类型"},
+			"index":{"type":"integer","description":"奖项序号，从 1 开始"},
+			"cdk":{"type":"string","description":"兑换码"}}}`),
+		CLI: &CLIHints{Positionals: []string{"kind", "index"}, Secret: []string{"cdk"}},
+	}
+	usage := FormatUsage(cmd)
+	for _, want := range []string{"<kind>", "<index>", "位置参数", "奖项序号，从 1 开始", "--cdk-file <路径|->"} {
+		if !strings.Contains(usage, want) {
+			t.Fatalf("usage lacks %q:\n%s", want, usage)
+		}
+	}
+	if strings.Contains(usage, "--index") || strings.Index(usage, "<kind>  ") > strings.Index(usage, "--cdk-file") {
+		t.Fatalf("positionals must be listed first and not as flags:\n%s", usage)
+	}
+}
+
+func TestGroupUsageListsTheCommandsUnderOneWord(t *testing.T) {
+	cat := &Catalog{Commands: []CommandSpec{
+		{Name: "guard.list", Summary: "查看签到守卫名单"},
+		{Name: "guard.cmd-whitelist-clear", Summary: "清空白名单", Write: true, Irreversible: true},
+		{Name: "guardian.x", Summary: "别的组"},
+	}}
+	usage := FormatGroupUsage(cat, "guard")
+	if !strings.Contains(usage, "guard list") || !strings.Contains(usage, "[写，不可逆]") || strings.Contains(usage, "guardian") {
+		t.Fatalf("unexpected group usage:\n%s", usage)
+	}
+	if FormatGroupUsage(cat, "nosuch") != "" {
+		t.Fatal("an unknown group has no usage")
+	}
+}

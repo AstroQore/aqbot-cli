@@ -40,3 +40,25 @@ func TestSkillsInstallReachesEveryAgentPresent(t *testing.T) {
 		t.Fatal("an agent that is not installed must not get a directory")
 	}
 }
+
+func TestSyncInstalledSkillRefreshesOnlyAnInstalledCopy(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	dir := filepath.Join(home, ".agents", "skills", "aqbot-cli")
+	SyncInstalledSkill()
+	if _, err := os.Stat(dir); err == nil {
+		t.Fatal("a skill that was never installed must not appear")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "SKILL.md")
+	if err := os.WriteFile(path, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	SyncInstalledSkill()
+	if got, _ := os.ReadFile(path); string(got) != aqbotcli.EmbeddedSkillAQBotCLI {
+		t.Fatal("a stale installed skill must be rewritten")
+	}
+}

@@ -966,14 +966,24 @@ func FormatUsage(cmd *CommandSpec) string {
 			autoGenSet["token_hint"] = true
 		}
 
+		positionalSet := make(map[string]bool, len(hints.Positionals))
 		names := make([]string, 0, len(root.Properties))
+		for _, p := range hints.Positionals {
+			p = strings.TrimSuffix(p, "...")
+			if _, ok := root.Properties[p]; ok && !positionalSet[p] {
+				positionalSet[p] = true
+				names = append(names, p)
+			}
+		}
+		flags := make([]string, 0, len(root.Properties))
 		for k := range root.Properties {
-			if autoGenSet[k] {
+			if autoGenSet[k] || positionalSet[k] {
 				continue
 			}
-			names = append(names, k)
+			flags = append(flags, k)
 		}
-		sort.Strings(names)
+		sort.Strings(flags)
+		names = append(names, flags...)
 
 		if len(names) > 0 {
 			b.WriteString("参数:\n")
@@ -989,6 +999,14 @@ func FormatUsage(cmd *CommandSpec) string {
 					flagName += "-file <路径|->"
 				}
 				var tags []string
+				if positionalSet[name] {
+					flagName = "<" + name + ">"
+					tags = append(tags, "位置参数")
+				} else if name == hints.KV {
+					flagName = "键=值 ..."
+				} else if name == hints.File {
+					flagName = "--file <路径|->"
+				}
 				if reqSet[name] {
 					tags = append(tags, "必填")
 				}
@@ -1017,6 +1035,31 @@ func FormatUsage(cmd *CommandSpec) string {
 				}
 			}
 		}
+	}
+	return b.String()
+}
+
+// FormatGroupUsage lists the commands under one first word (e.g. "guard"), or "" when there are none.
+func FormatGroupUsage(c *Catalog, group string) string {
+	if c == nil || group == "" {
+		return ""
+	}
+	var b strings.Builder
+	for i := range c.Commands {
+		cmd := &c.Commands[i]
+		if !strings.HasPrefix(cmd.Name, group+".") {
+			continue
+		}
+		if b.Len() == 0 {
+			fmt.Fprintf(&b, "%s 下的命令（详细参数用 aqbot-cli <命令> --help）:\n", group)
+		}
+		mark := ""
+		if cmd.Irreversible {
+			mark = " [写，不可逆]"
+		} else if cmd.Write {
+			mark = " [写]"
+		}
+		fmt.Fprintf(&b, "  %-32s %s%s\n", strings.ReplaceAll(cmd.Name, ".", " "), cmd.Summary, mark)
 	}
 	return b.String()
 }
