@@ -509,6 +509,15 @@ func (a *App) runSkills(opts GlobalOpts, args []string) int {
 	}
 
 	switch args[0] {
+	case "install":
+		if len(args) > 1 {
+			return a.emitError(opts.Format, ExitUsageOrPreview, "invalid_params", "skills install 不接受额外参数", "", nil, skillsHelpText())
+		}
+		installed, err := installSkill()
+		if err != nil {
+			return a.emitError(opts.Format, ExitRejected, "skill_install_failed", fmt.Sprintf("安装技能失败: %v", err), "", nil, "")
+		}
+		return a.emitSuccess(opts.Format, map[string]any{"installed": installed}, "", "", nil)
 	case "list":
 		if len(args) > 1 {
 			return a.emitError(opts.Format, ExitUsageOrPreview, "invalid_params", "skills list 不接受额外参数", "", nil, skillsHelpText())
@@ -550,10 +559,24 @@ func (a *App) runSkills(opts GlobalOpts, args []string) int {
 }
 
 func extractSkillDescription(md string) string {
-	for _, line := range strings.Split(md, "\n") {
-		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "description:"); ok {
-			return strings.Trim(strings.TrimSpace(rest), "\"'")
+	lines := strings.Split(md, "\n")
+	for i, line := range lines {
+		rest, ok := strings.CutPrefix(strings.TrimSpace(line), "description:")
+		if !ok {
+			continue
 		}
+		if text := strings.Trim(strings.TrimSpace(rest), "\"'"); text != "" && !strings.HasPrefix(text, ">") && !strings.HasPrefix(text, "|") {
+			return text
+		}
+		// A folded block: the indented lines that follow.
+		var parts []string
+		for _, next := range lines[i+1:] {
+			if !strings.HasPrefix(next, " ") {
+				break
+			}
+			parts = append(parts, strings.TrimSpace(next))
+		}
+		return strings.Join(parts, "")
 	}
 	return "aqbot-cli 使用规范"
 }
@@ -608,6 +631,7 @@ func globalHelpText() string {
   logout                撤销当前设备并清理本地凭据（支持 --local）
   whoami                显示当前登录身份与设备信息
   schema [命令...]      查看服务端命令目录或单条命令参数定义
+  skills install        安装内置 agent skill（安装和升级时会自动执行）
   skills list           列出内置 agent skill
   skills read [名称]    读取内置 SKILL.md
   images upload <文件>  上传图片资产（≤10 MiB，需 --yes）
@@ -655,6 +679,7 @@ func logoutHelpText() string {
 
 func skillsHelpText() string {
 	return `用法:
+  aqbot-cli skills install        把内置技能装到 ~/.agents/skills，并接入已有的 Claude Code、Codex
   aqbot-cli skills list
   aqbot-cli skills read [aqbot-cli]
 `

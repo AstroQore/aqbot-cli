@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"regexp"
 	"strings"
 
@@ -68,5 +69,7 @@ func (a *App) runUpgrade(ctx context.Context, opts GlobalOpts, args []string) in
 		return a.emitError(opts.Format, ExitRejected, "upgrade_failed", fmt.Sprintf("替换程序失败: %v", err), "", nil, "")
 	}
 	result["updated"], result["path"] = true, path
+	// The skill that describes the new build ships inside it.
+	result["skill_updated"] = exec.CommandContext(reqCtx, path, "skills", "install").Run() == nil
 	return a.emitSuccess(opts.Format, result, "", "", nil)
 }

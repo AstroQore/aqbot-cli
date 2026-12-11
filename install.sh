@@ -45,6 +45,7 @@ fi
 mkdir -p "$dir"
 chmod 755 "$tmp/$asset"
 mv "$tmp/$asset" "$dir/aqbot-cli"
+"$dir/aqbot-cli" skills install >/dev/null 2>&1 && echo "已安装 agent 技能 aqbot-cli（~/.agents/skills）" || true
 echo "已安装到 $dir/aqbot-cli（$("$dir/aqbot-cli" --version 2>/dev/null | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')）"
 case ":$PATH:" in
   *":$dir:"*) ;;

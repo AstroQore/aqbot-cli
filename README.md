@@ -12,6 +12,8 @@ curl -fsSL https://raw.githubusercontent.com/AstroQore/aqbot-cli/main/install.sh
 
 脚本会下载对应平台的最新版本，校验 SHA-256 后装到 `~/.local/bin/aqbot-cli`。可用 `AQBOT_INSTALL_DIR` 换目录，用 `AQBOT_VERSION=0.2.0` 装指定版本。Windows 从[发布页](https://github.com/AstroQore/aqbot-cli/releases)下载 `.exe`。
 
+安装时会把内置的 agent 技能装到 `~/.agents/skills/aqbot-cli`，并接入已有的 Claude Code 和 Codex；升级时自动刷新，也可以手动运行 `aqbot-cli skills install`。
+
 升级：
 
 ```bash
